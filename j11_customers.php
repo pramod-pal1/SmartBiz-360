@@ -25,11 +25,13 @@ require_role([1, 2]);
       <h1 class="text-3xl font-bold text-gray-800">Customer Management</h1>
       <button id="addCustomerBtn" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700">+ Add Customer</button>
     </header>
+    <div id="statusMsg" class="hidden mb-4 rounded-lg px-4 py-3 text-sm"></div>
 
     <!--Customer Form-->
     <div id="customerForm" class="hidden bg-white shadow-md rounded-xl p-6 mb-8">
       <h2 class="text-xl font-semibold text-blue-600 mb-4">Add / Update Customer</h2>
       <form id="form" class="grid md:grid-cols-2 gap-6">
+        <input type="hidden" id="customerId" value="">
         <div>
           <label class="block text-gray-700 font-semibold mb-2">Full Name</label>
           <input type="text" id="name" required class="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500">
@@ -48,7 +50,7 @@ require_role([1, 2]);
         </div>
         <div class="md:col-span-2 flex justify-end space-x-3 mt-4">
           <button type="reset" id="cancelBtn" class="border border-gray-400 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-100">Cancel</button>
-          <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">Save Customer</button>
+          <button type="submit" id="saveBtn" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">Save Customer</button>
         </div>
       </form>
     </div>
@@ -68,59 +70,154 @@ require_role([1, 2]);
               <th class="py-3 px-4 text-center">Action</th>
             </tr>
           </thead>
-          <tbody id="customerTable" class="text-gray-700">
-            <tr class="border-t">
-              <td class="py-3 px-4">1</td>
-              <td class="py-3 px-4">Ravi Kumar</td>
-              <td class="py-3 px-4">ravi@example.com</td>
-              <td class="py-3 px-4">9876543210</td>
-              <td class="py-3 px-4">Delhi, India</td>
-              <td class="py-3 px-4 text-center space-x-2">
-                <button class="text-blue-600 hover:underline">Edit</button>
-                <button class="text-red-600 hover:underline">Delete</button>
-              </td>
-            </tr>
-          </tbody>
+          <tbody id="customerTable" class="text-gray-700"></tbody>
         </table>
       </div>
     </section>
   </main>
 
   <script>
+    const API_BASE = 'src/opration/customers';
     const customerForm = document.getElementById('customerForm');
     const addBtn = document.getElementById('addCustomerBtn');
     const cancelBtn = document.getElementById('cancelBtn');
     const form = document.getElementById('form');
+    const statusMsg = document.getElementById('statusMsg');
+    const table = document.getElementById('customerTable');
+    const saveBtn = document.getElementById('saveBtn');
+
+    function showMessage(message, isError = false) {
+      statusMsg.textContent = message;
+      statusMsg.className = `mb-4 rounded-lg px-4 py-3 text-sm ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+      statusMsg.classList.remove('hidden');
+    }
+
+    function clearMessage() {
+      statusMsg.classList.add('hidden');
+      statusMsg.textContent = '';
+    }
+
+    function resetForm() {
+      form.reset();
+      document.getElementById('customerId').value = '';
+      saveBtn.textContent = 'Save Customer';
+    }
+
+    function renderRows(customers) {
+      if (!customers.length) {
+        table.innerHTML = '<tr class="border-t"><td colspan="6" class="py-4 px-4 text-center text-gray-500">No customers found.</td></tr>';
+        return;
+      }
+      table.innerHTML = customers.map((c, i) => `
+        <tr class="border-t">
+          <td class="py-3 px-4">${i + 1}</td>
+          <td class="py-3 px-4">${escapeHtml(c.name)}</td>
+          <td class="py-3 px-4">${escapeHtml(c.email)}</td>
+          <td class="py-3 px-4">${escapeHtml(c.phone)}</td>
+          <td class="py-3 px-4">${escapeHtml(c.address)}</td>
+          <td class="py-3 px-4 text-center space-x-2">
+            <button data-action="edit" data-id="${c.id}" class="text-blue-600 hover:underline">Edit</button>
+            <button data-action="delete" data-id="${c.id}" class="text-red-600 hover:underline">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function escapeHtml(text) {
+      return String(text ?? '').replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+      }[m]));
+    }
+
+    async function loadCustomers() {
+      clearMessage();
+      const res = await fetch(`${API_BASE}/list.php`);
+      const data = await res.json();
+      if (!data.success) {
+        showMessage(data.message || 'Failed to load customers.', true);
+        return;
+      }
+      renderRows(data.data.customers || []);
+    }
 
     addBtn.addEventListener('click', () => customerForm.classList.toggle('hidden'));
-    cancelBtn.addEventListener('click', () => customerForm.classList.add('hidden'));
-
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const name = document.getElementById('name').value;
-      const email = document.getElementById('email').value;
-      const phone = document.getElementById('phone').value;
-      const address = document.getElementById('address').value;
-
-      const table = document.getElementById('customerTable');
-      const rowCount = table.rows.length + 1;
-
-      const newRow = `<tr class="border-t">
-        <td class="py-3 px-4">${rowCount}</td>
-        <td class="py-3 px-4">${name}</td>
-        <td class="py-3 px-4">${email}</td>
-        <td class="py-3 px-4">${phone}</td>
-        <td class="py-3 px-4">${address}</td>
-        <td class="py-3 px-4 text-center space-x-2">
-          <button class="text-blue-600 hover:underline">Edit</button>
-          <button class="text-red-600 hover:underline">Delete</button>
-        </td>
-      </tr>`;
-      table.insertAdjacentHTML('beforeend', newRow);
-
-      form.reset();
+    cancelBtn.addEventListener('click', () => {
       customerForm.classList.add('hidden');
+      resetForm();
+      clearMessage();
     });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearMessage();
+      const payload = {
+        id: Number(document.getElementById('customerId').value || 0),
+        name: document.getElementById('name').value.trim(),
+        email: document.getElementById('email').value.trim(),
+        phone: document.getElementById('phone').value.trim(),
+        address: document.getElementById('address').value.trim()
+      };
+
+      const endpoint = payload.id > 0 ? 'update.php' : 'create.php';
+      const res = await fetch(`${API_BASE}/${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.success) {
+        showMessage(data.message || 'Request failed.', true);
+        return;
+      }
+
+      showMessage(data.message || 'Saved.');
+      resetForm();
+      customerForm.classList.add('hidden');
+      await loadCustomers();
+    });
+
+    table.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id || 0);
+      const action = btn.dataset.action;
+
+      if (action === 'edit') {
+        clearMessage();
+        const res = await fetch(`${API_BASE}/get.php?id=${id}`);
+        const data = await res.json();
+        if (!data.success) {
+          showMessage(data.message || 'Failed to fetch customer.', true);
+          return;
+        }
+        const c = data.data.customer;
+        document.getElementById('customerId').value = c.id;
+        document.getElementById('name').value = c.name;
+        document.getElementById('email').value = c.email;
+        document.getElementById('phone').value = c.phone;
+        document.getElementById('address').value = c.address;
+        saveBtn.textContent = 'Update Customer';
+        customerForm.classList.remove('hidden');
+      }
+
+      if (action === 'delete') {
+        if (!confirm('Delete this customer?')) return;
+        const res = await fetch(`${API_BASE}/delete.php`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id })
+        });
+        const data = await res.json();
+        if (!data.success) {
+          showMessage(data.message || 'Delete failed.', true);
+          return;
+        }
+        showMessage(data.message || 'Deleted.');
+        await loadCustomers();
+      }
+    });
+
+    loadCustomers();
   </script>
 
 </body>
